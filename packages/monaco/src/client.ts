@@ -152,7 +152,11 @@ export function startAntLanguageServer(monaco: MonacoApi, options: AntLanguageSe
 
   // ---- documents
 
-  const served = (model: ITextModel) => model.getLanguageId() === languageId && schemes.has(model.uri.scheme);
+  // A project's ant.json and ant.lock are served too, whatever their language, so that the
+  // server reads packages from the project's ant.vendor, whose Ant files are served as any are.
+  const projectFile = (model: ITextModel) => /(^|\/)ant\.(json|lock)$/.test(model.uri.path);
+  const served = (model: ITextModel) =>
+    (model.getLanguageId() === languageId || projectFile(model)) && schemes.has(model.uri.scheme);
 
   function open(model: ITextModel) {
     const uri = model.uri.toString();
@@ -169,7 +173,7 @@ export function startAntLanguageServer(monaco: MonacoApi, options: AntLanguageSe
     };
     docs.set(uri, doc);
     notify("textDocument/didOpen", {
-      textDocument: { uri, languageId, version: model.getVersionId(), text: model.getValue() },
+      textDocument: { uri, languageId: model.getLanguageId(), version: model.getVersionId(), text: model.getValue() },
     });
   }
 

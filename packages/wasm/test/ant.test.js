@@ -53,6 +53,64 @@ test("run imports modules and passes args, env and stdin", async () => {
   assert.equal(stdout.text, "hi ada linus\n");
 });
 
+// vendored is a project whose package is in its ant.vendor, as ant vendor writes one.
+const vendored = {
+  "app/ant.json": '{\n  "dependencies": {\n    "greet": "example.org/greet@1.0.0"\n  }\n}\n',
+  "app/ant.lock":
+    "# ant lock v1\n# requires 774bf58a5f6ee54630b645006cd7618d74dad0968c671dd5763b8b4f486ab26b\nexample.org/greet 1.0.0 h1:MfDOnD8lrFjSDPJukz2i8l2I4gEBC9k2mG74A/zyf5A=\n",
+  "app/ant.vendor/example.org/greet@1.0.0-31f0ce9c3f25ac58d20cf26e933da2f25d88e201010bd936986ef803fcf27f90/_names.ant":
+    'export let greeting = "hello"\n',
+  "app/ant.vendor/example.org/greet@1.0.0-31f0ce9c3f25ac58d20cf26e933da2f25d88e201010bd936986ef803fcf27f90/ant.json":
+    '{ "main": "greet.ant" }\n',
+  "app/ant.vendor/example.org/greet@1.0.0-31f0ce9c3f25ac58d20cf26e933da2f25d88e201010bd936986ef803fcf27f90/greet.ant":
+    'import "./_names.ant" { greeting }\n\nexport func hello(name: string): string { "${greeting}, ${name}" }\n',
+  "app/main.ant": 'import "greet" Greet\n\nprintln(Greet.hello("embed"))\n',
+};
+
+test("run imports a package from the project's ant.vendor", async () => {
+  const stdout = collect();
+  const r = await ant.run({ files: vendored, path: "app/main.ant", stdout: stdout.write });
+  assert.deepEqual(r, { exitCode: 0, diagnostics: [] });
+  assert.equal(stdout.text, "hello, embed\n");
+});
+
+test("the language server reads packages from open documents", async () => {
+  const messages = [];
+  let notify;
+  const conn = ant.languageServer((m) => {
+    messages.push(m);
+    notify?.();
+  });
+  const until = (pred) =>
+    new Promise((resolve) => {
+      notify = () => {
+        const m = messages.find(pred);
+        if (m) resolve(m);
+      };
+      notify();
+    });
+  conn.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { capabilities: {} } });
+  await until((m) => m.id === 1);
+  conn.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+  for (const [path, text] of Object.entries(vendored)) {
+    if (path === "app/main.ant") continue;
+    conn.send({
+      jsonrpc: "2.0",
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri: "file:///" + path, languageId: "ant", version: 1, text } },
+    });
+  }
+  const uri = "file:///app/main.ant";
+  conn.send({
+    jsonrpc: "2.0",
+    method: "textDocument/didOpen",
+    params: { textDocument: { uri, languageId: "ant", version: 1, text: vendored["app/main.ant"] } },
+  });
+  const diags = await until((m) => m.method === "textDocument/publishDiagnostics" && m.params.uri === uri);
+  assert.deepEqual(diags.params.diagnostics, []);
+  conn.close();
+});
+
 test("a string interpolates and a raw string does not", async () => {
   const stdout = collect();
   const r = await ant.run({

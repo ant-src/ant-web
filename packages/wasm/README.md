@@ -39,6 +39,8 @@ which Vite, webpack and esbuild copy along. Pass `wasm` (a URL, a `Response`, by
 
 - `format(source, path?)` formats one module as `ant fmt` does, and throws a `SyntaxError` when
   it does not parse.
+- Packages: a program imports the packages of its project when `files` hold the project's
+  ant.json, ant.lock and ant.vendor, as `ant vendor` writes it. Nothing is fetched.
 - `check({ files, path? })` loads and type-checks a program and returns its diagnostics:
   `{ path, line, column, message }`, 1-based, with columns in UTF-16 code units.
 - `run({ files, path?, args?, env?, stdin?, stdout?, stderr?, signal? })` runs a program and
@@ -54,7 +56,10 @@ which Vite, webpack and esbuild copy along. Pass `wasm` (a URL, a `Response`, by
   the checker reports errors they are the `diagnostics`, and no test runs.
 - `languageServer(onMessage, { onLog? })` starts the Ant language server and returns
   `{ send, close }`, carrying JSON-RPC messages as objects. Documents are analyzed when their URI
-  is a `file:` URI. [@ant-lang/monaco](../monaco) connects it to the Monaco editor.
+  is a `file:` URI. A program imports packages from the ant.vendor of its project when its
+  ant.json, its ant.lock and the files of its ant.vendor are open documents; none of those is
+  analyzed on its own. [@ant-lang/monaco](../monaco) connects it to the Monaco editor and opens
+  a project's ant.json and ant.lock, whatever their language.
 - `debugAdapter({ files }, onMessage, { onLog? })` starts a debug adapter, what `ant dap` serves,
   for one session and returns `{ send, close }`, carrying
   [Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/) messages as

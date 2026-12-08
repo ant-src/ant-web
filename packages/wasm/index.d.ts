@@ -7,7 +7,11 @@ export interface LoadOptions {
   wasm?: string | URL | Response | ArrayBuffer | ArrayBufferView | WebAssembly.Module;
 }
 
-/** Files are a program's modules: source text by path, such as "main.ant" or "lib/util.ant". */
+/**
+ * Files are a program's modules: source text by path, such as "main.ant" or "lib/util.ant". A
+ * program imports packages when files also hold its project's ant.json, ant.lock and the files
+ * of its ant.vendor, as `ant vendor` writes them; nothing is fetched.
+ */
 export type Files = Record<string, string>;
 
 export interface Program {
